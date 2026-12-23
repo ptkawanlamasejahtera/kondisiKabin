@@ -12,6 +12,7 @@ input,select,button{font:inherit;padding:11px;border:1px solid var(--garis);bord
 button{cursor:pointer;background:var(--biru);color:#fff;border:0;font-weight:600}
 nav button[aria-pressed=false]{background:var(--kartu);color:var(--teks)}
 #simpan{background:#15803d}
+label.tombol{flex:1;margin:0;padding:11px;text-align:center;border:1px solid var(--biru);border-radius:10px;cursor:pointer}
 label{display:block;margin:12px 0 4px;font-weight:600}
 nav,.row{display:flex;gap:8px;margin-bottom:10px}
 #login,#form{background:var(--kartu);border-radius:16px;padding:16px;max-width:600px;margin:0 auto}
@@ -50,9 +51,9 @@ tbody tr.klik{cursor:pointer}
 <label>Act perbaikan (mulai)</label><input id="act" type="date">
 <label>Selesai perbaikan</label><input id="done" type="date">
 </div>
-<label id="lfoto">Foto before</label><div class="lama"></div><input class="foto" type="file" accept="image/*" capture="environment">
-<div id="fotolain"><label>Foto proses pengerjaan</label><div class="lama"></div><input class="foto" type="file" accept="image/*" capture="environment">
-<label>Foto after</label><div class="lama"></div><input class="foto" type="file" accept="image/*" capture="environment">
+<label id="lfoto">Foto before</label><div class="lama"></div><input class="foto" type="file" accept="image/*">
+<div id="fotolain"><label>Foto proses pengerjaan</label><div class="lama"></div><input class="foto" type="file" accept="image/*">
+<label>Foto after</label><div class="lama"></div><input class="foto" type="file" accept="image/*">
 </div>
 <p><button id="simpan">Simpan</button></p>
 </section>
@@ -69,7 +70,29 @@ tbody tr.klik{cursor:pointer}
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwBphcnBNNHUqWQggSWuzrc1jO-FSsjHiLqe-qGZ6qtHeZOaga1BDkdj5PaTipENYDr/exec';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const F = [...document.querySelectorAll('.foto')];
+// Tiap slot foto punya tombol Kamera dan Galeri; pilihan terakhir yang dipakai
+const F = [...document.querySelectorAll('.foto')].map(galeri => {
+  const kamera = galeri.cloneNode(), baris = document.createElement('div'), nama = document.createElement('small');
+  let aktif = galeri;
+  kamera.setAttribute('capture', 'environment');
+  baris.className = 'row';
+  galeri.before(baris);
+  [[kamera, '📷 Kamera'], [galeri, '🖼️ Galeri']].forEach(([inp, teks]) => {
+    const l = document.createElement('label');
+    l.className = 'tombol';
+    inp.hidden = true;
+    l.append(teks, inp);
+    baris.append(l);
+    inp.onchange = () => {
+      if (!inp.files[0]) return;
+      (inp === kamera ? galeri : kamera).value = '';
+      aktif = inp;
+      nama.textContent = '✓ Foto dipilih: ' + inp.files[0].name;
+    };
+  });
+  baris.after(nama);
+  return { get files() { return aktif.files; }, set value(v) { galeri.value = kamera.value = nama.textContent = v; } };
+});
 let data = [], user = '', pass = '', unit = null, shown = [];
 
 // Kolom: 0 Site,1 Kode,2 Nopol,3 Type,4 Tahun,5 Kondisi,6 Cek,7 Plan,8 Act,9 Selesai,10 Status,11-13 Foto
