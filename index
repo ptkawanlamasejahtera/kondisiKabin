@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pengecekan Kabin Keropos</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3fb;--kartu:#fff;--teks:#172033;--garis:#d5deee;--biru:#2563eb}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1626;--kartu:#19233a;--teks:#e8edf7;--garis:#31405f}}
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;margin:0 auto;max-width:1100px;padding:12px;background:var(--bg);color:var(--teks)}
+h2{margin:0 0 12px;padding:18px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#1e3a8a,#2563eb 55%,#06b6d4)}
+input,select,button{font:inherit;padding:11px;border:1px solid var(--garis);border-radius:10px;width:100%;background:var(--kartu);color:var(--teks)}
+button{cursor:pointer;background:var(--biru);color:#fff;border:0;font-weight:600}
+nav button[aria-pressed=false]{background:var(--kartu);color:var(--teks)}
+#simpan{background:#15803d}
+label{display:block;margin:12px 0 4px;font-weight:600}
+nav,.row{display:flex;gap:8px;margin-bottom:10px}
+#login,#form{background:var(--kartu);border-radius:16px;padding:16px;max-width:600px;margin:0 auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.card{border-radius:14px;padding:12px;color:#fff;background:#1d4ed8;font-size:14px}
+.card b{display:block;font-size:28px}
+.card:nth-child(3),.card:nth-child(7){background:#475569}
+.card:nth-child(4),.card:nth-child(10){background:#15803d}
+.card:nth-child(5){background:#b45309}
+.card:nth-child(6){background:#b91c1c}
+.card:nth-child(8){background:#6d28d9}
+.card:nth-child(9){background:#0e7490}
+.scroll{overflow-x:auto}
+.scroll table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0;background:var(--kartu);border-radius:12px;overflow:hidden}
+td,th{border-bottom:1px solid var(--garis);padding:9px;text-align:left;white-space:nowrap}
+th{background:#1e3a8a;color:#fff}
+td a{color:var(--biru)}
+tbody tr.klik{cursor:pointer}
+.tag{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;color:#fff;background:#475569}
+.Bagus,.Selesai{background:#15803d}.Ringan{background:#b45309}.Berat{background:#b91c1c}.Plan{background:#6d28d9}.Proses{background:#0e7490}
+[hidden]{display:none!important}
+</style></head><body>
+<h2>Pengecekan Kabin Keropos</h2>
+<div id="login"><label>User</label><input id="user" autocomplete="username" autocapitalize="none"><label>Password</label><input id="pass" type="password" autocomplete="current-password"><p><button id="masuk">Masuk</button></p></div>
+<p id="msg" role="status"></p>
+<main id="app" hidden>
+<nav><button data-tab="form">Isi Pengecekan</button><button data-tab="dash">Dashboard</button></nav>
+
+<section id="form">
+<label>Cari unit (kode / nopol)</label><input id="cari" list="units" autocomplete="off"><datalist id="units"></datalist>
+<p id="info"></p>
+<label>Kondisi kabin</label><select id="kondisi"><option value="">Pilih…</option><option>Bagus</option><option>Kropos Ringan</option><option>Kropos Berat</option></select>
+<label>Tanggal pengecekan</label><input id="cek" type="date">
+<div id="perbaikan">
+<label>Tanggal planning perbaikan</label><input id="plan" type="date">
+<label>Act perbaikan (mulai)</label><input id="act" type="date">
+<label>Selesai perbaikan</label><input id="done" type="date">
+</div>
+<label id="lfoto">Foto before</label><div class="lama"></div><input class="foto" type="file" accept="image/*" capture="environment">
+<div id="fotolain"><label>Foto proses pengerjaan</label><div class="lama"></div><input class="foto" type="file" accept="image/*" capture="environment">
+<label>Foto after</label><div class="lama"></div><input class="foto" type="file" accept="image/*" capture="environment">
+</div>
+<p><button id="simpan">Simpan</button></p>
+</section>
+
+<section id="dash" hidden>
+<div class="row"><select id="fsite"></select><select id="fstat"></select></div>
+<div class="cards" id="kpi"></div>
+<div class="scroll" id="persite"></div>
+<div class="row"><button id="muat">Muat ulang</button><button id="csv">Unduh CSV</button></div>
+<div class="scroll" id="list"></div>
+</section>
+</main>
+<script>
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwBphcnBNNHUqWQggSWuzrc1jO-FSsjHiLqe-qGZ6qtHeZOaga1BDkdj5PaTipENYDr/exec';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const F = [...document.querySelectorAll('.foto')];
+let data = [], user = '', pass = '', unit = null, shown = [];
+
+// Kolom: 0 Site,1 Kode,2 Nopol,3 Type,4 Tahun,5 Kondisi,6 Cek,7 Plan,8 Act,9 Selesai,10 Status,11-13 Foto
+const berkabin = r => !/CONT|LANDING/i.test(r[3]);
+const stat = r => !r[5] ? 'Belum dicek' : r[5] === 'Bagus' ? 'Bagus' : r[10] || 'Belum plan';
+
+function load() {
+  return new Promise((ok, gagal) => {
+    const s = document.createElement('script');
+    const beres = () => { clearTimeout(t); s.remove(); };
+    const t = setTimeout(() => { beres(); gagal(Error('Gagal terhubung')); }, 25000);
+    window.cb = r => { beres(); if (r.error) return gagal(Error(r.error)); data = r.rows.filter(berkabin); render(); ok(); };
+    s.onerror = () => { beres(); gagal(Error('Gagal terhubung')); };
+    s.src = SCRIPT_URL + '?callback=cb&u=' + encodeURIComponent(user) + '&p=' + encodeURIComponent(pass) + '&t=' + Date.now();
+    document.body.appendChild(s);
+  });
+}
+
+const tag = t => `<span class="tag ${t.split(' ').pop()}">${esc(t)}</span>`;
+
+function render() {
+  $('units').innerHTML = data.map(r => `<option value="${esc(r[1] + ' - ' + r[2])}">${esc(r[0])}</option>`).join('');
+  const sites = [...new Set(data.map(r => r[0]))].sort(), vs = $('fsite').value, vf = $('fstat').value;
+  const opt = (all, a) => `<option value="">${all}</option>` + a.map(x => `<option>${esc(x)}</option>`).join('');
+  $('fsite').innerHTML = opt('Semua site', sites);
+  $('fstat').innerHTML = opt('Semua status', ['Belum selesai', 'Belum dicek', 'Bagus', 'Kropos Ringan', 'Kropos Berat', 'Belum plan', 'Plan', 'Proses', 'Selesai']);
+  $('fsite').value = vs; $('fstat').value = vf;
+  dash();
+}
+
+function dash() {
+  const vs = $('fsite').value, vf = $('fstat').value;
+  const base = data.filter(r => !vs || r[0] === vs);
+  const n = (a, f) => a.filter(f).length;
+  const K = [['Unit berkabin', r => 1], ['Sudah dicek', r => r[5]], ['Belum dicek', r => !r[5]], ['Bagus', r => r[5] === 'Bagus'],
+    ['Kropos Ringan', r => r[5] === 'Kropos Ringan'], ['Kropos Berat', r => r[5] === 'Kropos Berat'],
+    ['Belum plan', r => stat(r) === 'Belum plan'], ['Plan', r => stat(r) === 'Plan'], ['Proses', r => stat(r) === 'Proses'], ['Selesai', r => stat(r) === 'Selesai']];
+  $('kpi').innerHTML = K.map(([l, f]) => `<div class="card">${l}<b>${n(base, f)}</b></div>`).join('');
+  $('persite').innerHTML = '<table><tr><th>Site</th><th>Unit</th><th>Dicek</th><th>%</th><th>Ringan</th><th>Berat</th><th>Selesai</th></tr>' +
+    [...new Set(base.map(r => r[0]))].sort().map(s => {
+      const a = base.filter(r => r[0] === s), c = n(a, r => r[5]);
+      return `<tr><td>${esc(s)}</td><td>${a.length}</td><td>${c}</td><td>${Math.round(c / a.length * 100)}%</td><td>${n(a, K[4][1])}</td><td>${n(a, K[5][1])}</td><td>${n(a, K[9][1])}</td></tr>`;
+    }).join('') + '</table>';
+  // Urutan: kropos berat, ringan, belum dicek (tahun tertua dulu), bagus
+  const rank = r => ({ 'Kropos Berat': 0, 'Kropos Ringan': 1, '': 2 }[r[5]] ?? 3);
+  shown = base.filter(r => !vf || stat(r) === vf || r[5] === vf || (vf === 'Belum selesai' && /Kropos/.test(r[5]) && stat(r) !== 'Selesai'))
+    .sort((a, b) => rank(a) - rank(b) || (a[4] || 9999) - (b[4] || 9999));
+  const link = (u, t) => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank">${t}</a> ` : '';
+  $('list').innerHTML = '<table><thead><tr><th>Unit</th><th>Site</th><th>Tahun</th><th>Kondisi</th><th>Status</th><th>Plan</th><th>Foto</th><th></th></tr></thead><tbody>' +
+    shown.map(r => `<tr class="klik" data-k="${esc(r[1])}"><td>${esc(r[1])} · ${esc(r[2])}</td><td>${esc(r[0])}</td><td>${esc(r[4])}</td><td>${tag(r[5] || '-')}</td><td>${tag(stat(r))}</td><td>${esc(r[7] || '-')}</td><td>${link(r[11], r[5] === 'Bagus' ? 'Foto' : 'B')}${link(r[12], 'P')}${link(r[13], 'A')}</td><td><button>${r[5] ? 'Edit' : 'Isi'}</button></td></tr>`).join('') + '</tbody></table>';
+}
+
+function tab(t) {
+  $('form').hidden = t !== 'form'; $('dash').hidden = t !== 'dash';
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t));
+}
+function today() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function pilih() {
+  const k = $('cari').value.split(' - ')[0].trim().toUpperCase();
+  unit = data.find(r => r[1].toUpperCase() === k || r[2].toUpperCase() === k) || null;
+  $('info').textContent = unit ? [unit[0], unit[1], unit[2], unit[3], unit[4]].join(' · ') : '';
+  $('kondisi').value = unit ? unit[5] : '';
+  ['cek', 'plan', 'act', 'done'].forEach((id, i) => $(id).value = unit && unit[6 + i] || (id === 'cek' ? today() : ''));
+  F.forEach(f => f.value = '');
+  document.querySelectorAll('.lama').forEach((el, i) => {
+    const u = unit ? unit[11 + i] : '';
+    el.innerHTML = /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank">✓ Foto tersimpan (lihat)</a>. Pilih file hanya jika ingin mengganti.` : '';
+  });
+  $('simpan').textContent = unit && unit[5] ? 'Simpan perubahan' : 'Simpan';
+  atur();
+}
+function atur() {
+  const bagus = $('kondisi').value === 'Bagus';
+  $('perbaikan').hidden = $('fotolain').hidden = bagus;
+  $('lfoto').textContent = bagus ? 'Foto kondisi baik' : 'Foto before';
+}
+
+async function kompres(file) {
+  if (!file) return '';
+  const img = await createImageBitmap(file), s = Math.min(1, 1000 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = img.width * s; c.height = img.height * s;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.6);
+}
+
+async function simpan() {
+  if (!unit || !$('kondisi').value || !$('cek').value) return $('msg').textContent = 'Pilih unit, kondisi, dan tanggal pengecekan.';
+  const kropos = $('kondisi').value !== 'Bagus';
+  if (kropos && !F[0].files[0] && !unit[11]) return $('msg').textContent = 'Foto before wajib untuk temuan kropos.';
+  if (!kropos && !F[0].files[0] && !(unit[5] === 'Bagus' && unit[11])) return $('msg').textContent = 'Foto kondisi baik wajib diambil.';
+  if (kropos && $('done').value && !F[2].files[0] && !unit[13]) return $('msg').textContent = 'Foto after wajib jika tanggal selesai diisi.';
+  const btn = $('simpan'); btn.disabled = true; $('msg').textContent = 'Menyimpan…';
+  try {
+    const d = { u: user, p: pass, kode: unit[1], kondisi: $('kondisi').value, foto: await Promise.all(F.map((f, i) => i && !kropos ? '' : kompres(f.files[0]))) };
+    ['cek', 'plan', 'act', 'done'].forEach(id => d[id] = d.kondisi === 'Bagus' && id !== 'cek' ? '' : $(id).value);
+    const lama = unit.slice(11);
+    await fetch(SCRIPT_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(d), signal: AbortSignal.timeout(60000) });
+    // Respons no-cors tidak terbaca, jadi data dibaca ulang untuk memastikan tersimpan
+    await load();
+    const r = data.find(x => x[1] === d.kode);
+    const sama = r && r[5] === d.kondisi && ['cek', 'plan', 'act', 'done'].every((id, i) => r[6 + i] === d[id]) &&
+      d.foto.every((f, i) => !f || r[11 + i] !== lama[i]);
+    if (!sama) throw Error('data belum masuk ke Sheet');
+    $('cari').value = ''; pilih();
+    $('msg').textContent = 'Tersimpan: ' + d.kode;
+  } catch (e) { $('msg').textContent = 'Gagal menyimpan (' + e.message + '). Isian masih ada, coba lagi.'; }
+  btn.disabled = false;
+}
+
+$('masuk').onclick = async () => {
+  user = $('user').value.trim(); pass = $('pass').value; $('msg').textContent = 'Memuat…';
+  try { await load(); $('login').hidden = true; $('app').hidden = false; tab('form'); $('msg').textContent = ''; }
+  catch (e) { $('msg').textContent = e.message; }
+};
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
+$('cari').onchange = pilih;
+$('kondisi').onchange = atur;
+$('simpan').onclick = simpan;
+$('fsite').onchange = $('fstat').onchange = dash;
+$('muat').onclick = () => load().catch(e => $('msg').textContent = e.message);
+$('list').onclick = e => {
+  const tr = e.target.closest('tr.klik');
+  if (!tr || e.target.closest('a')) return;
+  const r = data.find(x => x[1] === tr.dataset.k);
+  $('cari').value = r[1] + ' - ' + r[2]; pilih(); tab('form'); scrollTo(0, 0);
+};
+$('csv').onclick = () => {
+  const head = ['Site','Kode','Nopol','Type','Tahun','Kondisi','Tgl Cek','Plan','Act','Selesai','Status','Before','Proses','After'];
+  const t = [head, ...shown].map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv' }));
+  a.download = 'kabin-keropos.csv'; a.click();
+};
+</script>
+</body></html>
