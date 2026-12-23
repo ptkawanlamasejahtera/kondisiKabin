@@ -36,9 +36,19 @@ tbody tr.klik{cursor:pointer}
 .tag{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;color:#fff;background:#475569}
 .Bagus,.Selesai{background:#15803d}.Ringan{background:#b45309}.Berat{background:#b91c1c}.Plan{background:#6d28d9}.Proses{background:#0e7490}
 [hidden]{display:none!important}
+#judul{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#logout{width:auto;padding:8px 16px;font-size:14px;background:#fff;color:#1e3a8a}
+#login{max-width:380px;margin:10vh auto 0;padding:0;overflow:hidden;box-shadow:0 14px 40px #1e3a8a33}
+#login .kepala{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 16px;text-align:center;color:#fff;background:linear-gradient(135deg,#1e3a8a,#2563eb 55%,#06b6d4)}
+#login .kepala b{font-size:20px}
+#login .ikon{font-size:34px;width:68px;height:68px;line-height:68px;border-radius:50%;background:#ffffff33}
+#login .isi{padding:12px 24px 12px}
+#msg{text-align:center}
 </style></head><body>
-<h2>Pengecekan Kabin Keropos</h2>
-<div id="login"><label>User</label><input id="user" autocomplete="username" autocapitalize="none"><label>Password</label><input id="pass" type="password" autocomplete="current-password"><p><button id="masuk">Masuk</button></p></div>
+<h2 id="judul" hidden><span>Pengecekan Kabin Keropos</span><button id="logout" type="button">Logout</button></h2>
+<div id="login">
+<div class="kepala"><div class="ikon">🚚</div><b>Pengecekan Kabin Keropos</b><small>Silakan masuk dengan akun Anda</small></div>
+<div class="isi"><label for="user">User</label><input id="user" autocomplete="username" autocapitalize="none" placeholder="Nama user"><label for="pass">Password</label><input id="pass" type="password" autocomplete="current-password" placeholder="Password"><p><button id="masuk">Masuk</button></p></div></div>
 <p id="msg" role="status"></p>
 <main id="app" hidden>
 <nav><button data-tab="form">Isi Pengecekan</button><button data-tab="unit">Data Armada</button><button data-tab="dash">Dashboard</button></nav>
@@ -229,9 +239,11 @@ async function simpan() {
 
 $('masuk').onclick = async () => {
   user = $('user').value.trim(); pass = $('pass').value; $('msg').textContent = 'Memuat…';
-  try { await load(); $('login').hidden = true; $('app').hidden = false; tab('form'); $('msg').textContent = ''; }
+  try { await load(); $('login').hidden = true; $('judul').hidden = false; $('app').hidden = false; tab('form'); $('msg').textContent = ''; }
   catch (e) { $('msg').textContent = e.message; }
 };
+$('logout').onclick = () => location.reload();
+$('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
 $('cari').onchange = pilih;
 $('kondisi').onchange = atur;
