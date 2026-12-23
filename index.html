@@ -12,6 +12,8 @@ input,select,button{font:inherit;padding:11px;border:1px solid var(--garis);bord
 button{cursor:pointer;background:var(--biru);color:#fff;border:0;font-weight:600}
 nav button[aria-pressed=false]{background:var(--kartu);color:var(--teks)}
 #simpan{background:#15803d}
+button.pilih{background:var(--kartu);color:var(--teks);border:1px solid var(--garis);text-align:left;margin-bottom:6px}
+.filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:10px}
 label.tombol{flex:1;margin:0;padding:11px;text-align:center;border:1px solid var(--biru);border-radius:10px;cursor:pointer}
 label{display:block;margin:12px 0 4px;font-weight:600}
 nav,.row{display:flex;gap:8px;margin-bottom:10px}
@@ -39,7 +41,7 @@ tbody tr.klik{cursor:pointer}
 <div id="login"><label>User</label><input id="user" autocomplete="username" autocapitalize="none"><label>Password</label><input id="pass" type="password" autocomplete="current-password"><p><button id="masuk">Masuk</button></p></div>
 <p id="msg" role="status"></p>
 <main id="app" hidden>
-<nav><button data-tab="form">Isi Pengecekan</button><button data-tab="dash">Dashboard</button></nav>
+<nav><button data-tab="form">Isi Pengecekan</button><button data-tab="unit">Data Armada</button><button data-tab="dash">Dashboard</button></nav>
 
 <section id="form">
 <label>Cari unit (kode / nopol)</label><input id="cari" list="units" autocomplete="off"><datalist id="units"></datalist>
@@ -58,11 +60,16 @@ tbody tr.klik{cursor:pointer}
 <p><button id="simpan">Simpan</button></p>
 </section>
 
+<div id="saring" hidden><div class="filter"><input id="fcari" type="search" placeholder="Cari kode / nopol"><select id="fsite"></select><select id="ftype"></select><select id="ftahun"></select><select id="fstat"></select><button id="reset">Reset filter</button></div></div>
 <section id="dash" hidden>
-<div class="row"><select id="fsite"></select><select id="fstat"></select></div>
 <div class="cards" id="kpi"></div>
 <div class="scroll" id="persite"></div>
-<div class="row"><button id="muat">Muat ulang</button><button id="csv">Unduh CSV</button></div>
+<p><button id="muat">Muat ulang</button></p>
+</section>
+
+<section id="unit" hidden>
+<p id="jumlah"></p>
+<p><button id="csv">Unduh CSV</button></p>
 <div class="scroll" id="list"></div>
 </section>
 </main>
@@ -76,8 +83,14 @@ const F = [...document.querySelectorAll('.foto')].map(galeri => {
   let aktif = galeri;
   kamera.setAttribute('capture', 'environment');
   baris.className = 'row';
-  galeri.before(baris);
-  [[kamera, '📷 Kamera'], [galeri, '🖼️ Galeri']].forEach(([inp, teks]) => {
+  baris.hidden = true;
+  const pilihFile = document.createElement('button');
+  pilihFile.type = 'button';
+  pilihFile.className = 'pilih';
+  pilihFile.textContent = 'Choose File';
+  pilihFile.onclick = () => baris.hidden = !baris.hidden;
+  galeri.before(pilihFile, baris);
+  [[kamera, '📷 Buka Kamera'], [galeri, '🖼️ Upload dari Galeri']].forEach(([inp, teks]) => {
     const l = document.createElement('label');
     l.className = 'tombol';
     inp.hidden = true;
@@ -87,11 +100,12 @@ const F = [...document.querySelectorAll('.foto')].map(galeri => {
       if (!inp.files[0]) return;
       (inp === kamera ? galeri : kamera).value = '';
       aktif = inp;
+      baris.hidden = true;
       nama.textContent = '✓ Foto dipilih: ' + inp.files[0].name;
     };
   });
   baris.after(nama);
-  return { get files() { return aktif.files; }, set value(v) { galeri.value = kamera.value = nama.textContent = v; } };
+  return { get files() { return aktif.files; }, set value(v) { galeri.value = kamera.value = nama.textContent = v; baris.hidden = true; } };
 });
 let data = [], user = '', pass = '', unit = null, shown = [];
 
@@ -120,12 +134,19 @@ function render() {
   $('fsite').innerHTML = opt('Semua site', sites);
   $('fstat').innerHTML = opt('Semua status', ['Belum selesai', 'Belum dicek', 'Bagus', 'Kropos Ringan', 'Kropos Berat', 'Belum plan', 'Plan', 'Proses', 'Selesai']);
   $('fsite').value = vs; $('fstat').value = vf;
+  [['ftype', 3, 'Semua type'], ['ftahun', 4, 'Semua tahun']].forEach(([id, i, semua]) => {
+    const lama = $(id).value;
+    $(id).innerHTML = opt(semua, [...new Set(data.map(r => r[i]).filter(Boolean))].sort());
+    $(id).value = lama;
+  });
   dash();
 }
 
 function dash() {
   const vs = $('fsite').value, vf = $('fstat').value;
-  const base = data.filter(r => !vs || r[0] === vs);
+  const vt = $('ftype').value, vy = $('ftahun').value, q = $('fcari').value.replace(/\s/g, '').toUpperCase();
+  const base = data.filter(r => (!vs || r[0] === vs) && (!vt || r[3] === vt) && (!vy || r[4] === vy) &&
+    (!q || (r[1] + '|' + r[2]).replace(/\s/g, '').toUpperCase().includes(q)));
   const n = (a, f) => a.filter(f).length;
   const K = [['Unit berkabin', r => 1], ['Sudah dicek', r => r[5]], ['Belum dicek', r => !r[5]], ['Bagus', r => r[5] === 'Bagus'],
     ['Kropos Ringan', r => r[5] === 'Kropos Ringan'], ['Kropos Berat', r => r[5] === 'Kropos Berat'],
@@ -141,12 +162,15 @@ function dash() {
   shown = base.filter(r => !vf || stat(r) === vf || r[5] === vf || (vf === 'Belum selesai' && /Kropos/.test(r[5]) && stat(r) !== 'Selesai'))
     .sort((a, b) => rank(a) - rank(b) || (a[4] || 9999) - (b[4] || 9999));
   const link = (u, t) => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank">${t}</a> ` : '';
-  $('list').innerHTML = '<table><thead><tr><th>Unit</th><th>Site</th><th>Tahun</th><th>Kondisi</th><th>Status</th><th>Plan</th><th>Foto</th><th></th></tr></thead><tbody>' +
-    shown.map(r => `<tr class="klik" data-k="${esc(r[1])}"><td>${esc(r[1])} · ${esc(r[2])}</td><td>${esc(r[0])}</td><td>${esc(r[4])}</td><td>${tag(r[5] || '-')}</td><td>${tag(stat(r))}</td><td>${esc(r[7] || '-')}</td><td>${link(r[11], r[5] === 'Bagus' ? 'Foto' : 'B')}${link(r[12], 'P')}${link(r[13], 'A')}</td><td><button>${r[5] ? 'Edit' : 'Isi'}</button></td></tr>`).join('') + '</tbody></table>';
+  $('jumlah').textContent = 'Menampilkan ' + shown.length + ' unit';
+  $('list').innerHTML = '<table><thead><tr><th>Kode</th><th>Nopol</th><th>Site</th><th>Type</th><th>Tahun</th><th>Kondisi</th><th>Status</th><th>Plan</th><th>Foto</th><th></th></tr></thead><tbody>' +
+    shown.map(r => `<tr class="klik" data-k="${esc(r[1])}"><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${tag(r[5] || '-')}</td><td>${tag(stat(r))}</td><td>${esc(r[7] || '-')}</td><td>${link(r[11], r[5] === 'Bagus' ? 'Foto' : 'B')}${link(r[12], 'P')}${link(r[13], 'A')}</td><td><button>${r[5] ? 'Edit' : 'Isi'}</button></td></tr>`).join('') + '</tbody></table>';
 }
 
 function tab(t) {
-  $('form').hidden = t !== 'form'; $('dash').hidden = t !== 'dash';
+  $('form').hidden = t !== 'form'; $('dash').hidden = t !== 'dash'; $('unit').hidden = t !== 'unit';
+  $('saring').hidden = t === 'form';
+  $('fstat').hidden = t !== 'unit';
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t));
 }
 function today() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
@@ -212,7 +236,9 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dat
 $('cari').onchange = pilih;
 $('kondisi').onchange = atur;
 $('simpan').onclick = simpan;
-$('fsite').onchange = $('fstat').onchange = dash;
+['fsite', 'ftype', 'ftahun', 'fstat'].forEach(id => $(id).onchange = dash);
+$('fcari').oninput = dash;
+$('reset').onclick = () => { ['fcari', 'fsite', 'ftype', 'ftahun', 'fstat'].forEach(id => $(id).value = ''); dash(); };
 $('muat').onclick = () => load().catch(e => $('msg').textContent = e.message);
 $('list').onclick = e => {
   const tr = e.target.closest('tr.klik');
