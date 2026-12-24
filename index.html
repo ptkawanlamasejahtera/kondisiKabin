@@ -8,7 +8,7 @@
 *{box-sizing:border-box}
 body{font-family:system-ui,sans-serif;margin:0 auto;max-width:1500px;padding:12px;background:var(--bg);color:var(--teks)}
 h2{margin:0 0 12px;padding:18px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#1e3a8a,#2563eb 55%,#06b6d4)}
-input,select,button{font:inherit;padding:11px;border:1px solid var(--garis);border-radius:10px;width:100%;background:var(--kartu);color:var(--teks)}
+input,select,button,textarea{font:inherit;padding:11px;border:1px solid var(--garis);border-radius:10px;width:100%;background:var(--kartu);color:var(--teks)}
 button{cursor:pointer;background:var(--biru);color:#fff;border:0;font-weight:600}
 nav button[aria-pressed=false]{background:var(--kartu);color:var(--teks)}
 #simpan{background:#15803d}
@@ -21,11 +21,6 @@ nav,.row{display:flex;gap:8px;margin-bottom:10px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .card{border-radius:14px;padding:12px;color:#fff;background:#1d4ed8;font-size:14px}
 .card b{display:block;font-size:28px}
-.card:nth-child(3),.card:nth-child(6){background:#475569}
-.card:nth-child(4),.card:nth-child(9){background:#15803d}
-.card:nth-child(5){background:#b91c1c}
-.card:nth-child(7){background:#6d28d9}
-.card:nth-child(8){background:#0e7490}
 .scroll{overflow-x:auto}
 .scroll table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0;background:var(--kartu);border-radius:12px;overflow:hidden}
 td,th{border-bottom:1px solid var(--garis);padding:9px;text-align:left;white-space:nowrap}
@@ -48,6 +43,9 @@ tbody tr.klik{cursor:pointer}
 #list table{font-size:13px}
 #list td,#list th{padding:7px 8px}
 #list td button{padding:7px 12px}
+#list td.ket{white-space:normal;min-width:200px}
+.kelompok{background:var(--kartu);border:1px solid var(--garis);border-radius:16px;padding:12px;margin-bottom:12px}
+.kelompok h3{margin:0 0 10px;font-size:16px}
 </style></head><body>
 <h2 id="judul" hidden><span>Pengecekan Kabin Keropos</span><button id="logout" type="button">Logout</button></h2>
 <div id="login">
@@ -80,12 +78,13 @@ tbody tr.klik{cursor:pointer}
 <div id="fotolain"><label>Foto proses pengerjaan</label><div class="lama"></div><input class="foto" type="file" accept="image/*">
 <label>Foto after</label><div class="lama"></div><input class="foto" type="file" accept="image/*">
 </div>
+<label>Keterangan</label><textarea id="ket" rows="3" maxlength="300" placeholder="Misal: lokasi kropos di pintu kanan"></textarea>
 <p><button id="simpan">Simpan</button></p>
 </section>
 
 <div id="saring" hidden><div class="filter"><input id="fcari" type="search" placeholder="Cari kode / nopol"><select id="fsite"></select><select id="ftype"></select><select id="ftahun"></select><select id="fstat"></select><button id="reset">Reset filter</button></div></div>
 <section id="dash" hidden>
-<div class="cards" id="kpi"></div>
+<div id="kpi"></div>
 <div class="scroll" id="persite"></div>
 <p><button id="muat">Muat ulang</button></p>
 </section>
@@ -100,17 +99,24 @@ tbody tr.klik{cursor:pointer}
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwBphcnBNNHUqWQggSWuzrc1jO-FSsjHiLqe-qGZ6qtHeZOaga1BDkdj5PaTipENYDr/exec';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-// Tiap slot foto punya tombol Kamera dan Galeri; pilihan terakhir yang dipakai
+// Tiap slot foto: tombol Choose File, pilihan Kamera/Galeri, maksimal 5 foto
 const F = [...document.querySelectorAll('.foto')].map(galeri => {
   const kamera = galeri.cloneNode(), baris = document.createElement('div'), nama = document.createElement('small');
-  let aktif = galeri;
+  const pilihFile = document.createElement('button'), hapus = document.createElement('button');
+  let daftar = [];
+  const tampil = () => {
+    nama.textContent = daftar.length ? '✓ ' + daftar.length + ' foto dipilih: ' + daftar.map(x => x.name).join(', ') : '';
+    hapus.hidden = !daftar.length;
+  };
   kamera.setAttribute('capture', 'environment');
+  galeri.multiple = true;
   baris.className = 'row';
-  baris.hidden = true;
-  const pilihFile = document.createElement('button');
-  pilihFile.type = 'button';
+  baris.hidden = hapus.hidden = true;
+  pilihFile.type = hapus.type = 'button';
   pilihFile.className = 'pilih';
-  pilihFile.textContent = 'Choose File';
+  pilihFile.textContent = 'Choose File (bisa lebih dari 1)';
+  hapus.className = 'pilih';
+  hapus.textContent = 'Hapus pilihan foto';
   pilihFile.onclick = () => baris.hidden = !baris.hidden;
   galeri.before(pilihFile, baris);
   [[kamera, '📷 Buka Kamera'], [galeri, '🖼️ Upload dari Galeri']].forEach(([inp, teks]) => {
@@ -120,16 +126,23 @@ const F = [...document.querySelectorAll('.foto')].map(galeri => {
     l.append(teks, inp);
     baris.append(l);
     inp.onchange = () => {
-      if (!inp.files[0]) return;
-      (inp === kamera ? galeri : kamera).value = '';
-      aktif = inp;
+      daftar = daftar.concat([...inp.files]);
+      if (daftar.length > 5) $('msg').textContent = 'Maksimal 5 foto per bagian.';
+      daftar = daftar.slice(0, 5);
+      inp.value = '';
       baris.hidden = true;
-      nama.textContent = '✓ Foto dipilih: ' + inp.files[0].name;
+      tampil();
     };
   });
-  baris.after(nama);
-  return { get files() { return aktif.files; }, set value(v) { galeri.value = kamera.value = nama.textContent = v; baris.hidden = true; } };
+  baris.after(nama, hapus);
+  const kosong = () => { daftar = []; kamera.value = galeri.value = ''; baris.hidden = true; tampil(); };
+  hapus.onclick = kosong;
+  return { get files() { return daftar; }, set value(v) { kosong(); } };
 });
+
+// Satu sel bisa berisi beberapa link foto, satu per baris
+const linkFoto = u => String(u || '').split('\n').filter(x => /^https:\/\//.test(x))
+  .map((x, i) => `<a href="${esc(x)}" target="_blank">Foto ${i + 1}</a>`).join(' · ');
 let data = [], user = '', pass = '', unit = null, shown = [], modeEdit = false;
 
 // Kolom: 0 Site,1 Kode,2 Nopol,3 Type,4 Tahun,5 Kondisi,6 Cek,7 Plan,8 Act,9 Selesai,10 Status,11-13 Foto
@@ -175,7 +188,11 @@ function dash() {
   const K = [['Unit berkabin', r => 1], ['Sudah dicek', r => r[5]], ['Belum dicek', r => !r[5]], ['Bagus', r => r[5] === 'Bagus'],
     ['Kropos', r => r[5] === 'Kropos'],
     ['Belum plan', r => stat(r) === 'Belum plan'], ['Plan', r => stat(r) === 'Plan'], ['Proses', r => stat(r) === 'Proses'], ['Selesai', r => stat(r) === 'Selesai']];
-  $('kpi').innerHTML = K.map(([l, f]) => `<div class="card">${l}<b>${n(base, f)}</b></div>`).join('');
+  const warna = ['#1d4ed8', '#1d4ed8', '#475569', '#15803d', '#b91c1c', '#475569', '#6d28d9', '#0e7490', '#15803d'];
+  $('kpi').innerHTML = [['Pengecekan Unit', 0, 5], ['Proses Perbaikan (unit kropos)', 5, 9]].map(([judul, a, b]) =>
+    `<div class="kelompok"><h3>${judul}</h3><div class="cards">` +
+    K.slice(a, b).map(([l, f], i) => `<div class="card" style="background:${warna[a + i]}">${l}<b>${n(base, f)}</b></div>`).join('') +
+    '</div></div>').join('');
   $('persite').innerHTML = '<table><tr><th>Site</th><th>Unit</th><th>Dicek</th><th>%</th><th>Kropos</th><th>Selesai</th></tr>' +
     [...new Set(base.map(r => r[0]))].sort().map(s => {
       const a = base.filter(r => r[0] === s), c = n(a, r => r[5]);
@@ -185,10 +202,9 @@ function dash() {
   const rank = r => ({ 'Kropos': 0, '': 1 }[r[5]] ?? 2);
   shown = base.filter(r => !vf || stat(r) === vf || r[5] === vf || (vf === 'Belum selesai' && /Kropos/.test(r[5]) && stat(r) !== 'Selesai'))
     .sort((a, b) => rank(a) - rank(b) || (a[4] || 9999) - (b[4] || 9999));
-  const link = (u, t) => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank">${t}</a> ` : '';
   $('jumlah').textContent = 'Menampilkan ' + shown.length + ' unit';
-  $('list').innerHTML = '<table><thead><tr><th>Aksi</th><th>Kode</th><th>Nopol</th><th>Site</th><th>Type</th><th>Tahun</th><th>Kondisi</th><th>Status</th><th>Plan</th><th>Act</th><th>Selesai</th><th>Foto Temuan</th><th>Foto Proses</th><th>Foto After</th></tr></thead><tbody>' +
-    shown.map(r => `<tr class="klik" data-k="${esc(r[1])}"><td><button>${r[5] ? 'Edit' : 'Isi'}</button></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${tag(r[5] || '-')}</td><td>${tag(stat(r))}</td><td>${esc(r[7] || '-')}</td><td>${esc(r[8] || '-')}</td><td>${esc(r[9] || '-')}</td><td>${link(r[11], 'Lihat') || '-'}</td><td>${link(r[12], 'Lihat') || '-'}</td><td>${link(r[13], 'Lihat') || '-'}</td></tr>`).join('') + '</tbody></table>';
+  $('list').innerHTML = '<table><thead><tr><th>Aksi</th><th>Kode</th><th>Nopol</th><th>Site</th><th>Type</th><th>Tahun</th><th>Kondisi</th><th>Status</th><th>Plan</th><th>Act</th><th>Selesai</th><th>Foto Temuan</th><th>Foto Proses</th><th>Foto After</th><th>Keterangan</th></tr></thead><tbody>' +
+    shown.map(r => `<tr class="klik" data-k="${esc(r[1])}"><td><button>${r[5] ? 'Edit' : 'Isi'}</button></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${tag(r[5] || '-')}</td><td>${tag(stat(r))}</td><td>${esc(r[7] || '-')}</td><td>${esc(r[8] || '-')}</td><td>${esc(r[9] || '-')}</td><td>${linkFoto(r[11]) || '-'}</td><td>${linkFoto(r[12]) || '-'}</td><td>${linkFoto(r[13]) || '-'}</td><td class="ket">${esc(r[14] || '-')}</td></tr>`).join('') + '</tbody></table>';
 }
 
 function tab(t) {
@@ -205,9 +221,10 @@ function pilih() {
   $('kondisi').value = unit ? unit[5] : '';
   ['cek', 'plan', 'act', 'done'].forEach((id, i) => $(id).value = unit && unit[6 + i] || (id === 'cek' ? today() : ''));
   F.forEach(f => f.value = '');
+  $('ket').value = unit && unit[14] || '';
   document.querySelectorAll('.lama').forEach((el, i) => {
     const u = unit ? unit[11 + i] : '';
-    el.innerHTML = /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank">✓ Foto tersimpan (lihat)</a>. Pilih file hanya jika ingin mengganti.` : '';
+    el.innerHTML = linkFoto(u) ? `✓ Tersimpan: ${linkFoto(u)}. Foto baru akan ditambahkan.` : '';
   });
   $('simpan').textContent = unit && unit[5] ? 'Simpan perubahan' : 'Simpan';
   atur();
@@ -261,19 +278,19 @@ async function simpan() {
   if (kropos && $('done').value && !F[2].files[0] && !unit[13]) return $('msg').textContent = 'Foto after wajib jika tanggal selesai diisi.';
   const btn = $('simpan'); btn.disabled = true; $('msg').textContent = 'Menyimpan…';
   try {
-    const d = { u: user, p: pass, kode: unit[1], kondisi: $('kondisi').value, foto: await Promise.all(F.map((f, i) => i && !kropos ? '' : kompres(f.files[0]))) };
+    const d = { u: user, p: pass, ket: $('ket').value.trim().replace(/^[=+\-@\s]+/, ''), kode: unit[1], kondisi: $('kondisi').value, foto: await Promise.all(F.map((f, i) => i && !kropos ? [] : Promise.all(f.files.map(kompres)))) };
     ['cek', 'plan', 'act', 'done'].forEach(id => d[id] = d.kondisi === 'Bagus' && id !== 'cek' ? '' : $(id).value);
     const lama = unit.slice(11);
     let balasan = '';
     try {
-      const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(d), signal: AbortSignal.timeout(60000) });
+      const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(d), signal: AbortSignal.timeout(180000) });
       balasan = (await res.text()).trim().slice(0, 150);
     } catch (e) {} // balasan tidak terbaca: tetap dipastikan lewat baca ulang
     // Data dibaca ulang untuk memastikan benar-benar tersimpan
     await load();
     const r = data.find(x => x[1] === d.kode);
-    const sama = r && r[5] === d.kondisi && ['cek', 'plan', 'act', 'done'].every((id, i) => r[6 + i] === d[id]) &&
-      d.foto.every((f, i) => !f || r[11 + i] !== lama[i]);
+    const sama = r && (r[14] || '') === d.ket && r[5] === d.kondisi && ['cek', 'plan', 'act', 'done'].every((id, i) => r[6 + i] === d[id]) &&
+      d.foto.every((f, i) => !f.length || r[11 + i] !== lama[i]);
     if (!sama) throw Error(balasan === 'ditolak' ? 'ditolak server: pastikan Apps Script terbaru sudah di-deploy sebagai New version'
       : balasan && balasan !== 'ok' ? balasan : 'data belum masuk ke Sheet');
     $('cari').value = ''; modeEdit = false; pilih();
@@ -291,7 +308,12 @@ $('logout').onclick = () => location.reload();
 $('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === 'form' && modeEdit) { modeEdit = false; $('cari').value = ''; pilih(); } tab(b.dataset.tab); });
 atur(); // sembunyikan isian perbaikan sejak halaman dibuka
-$('cari').onchange = () => { modeEdit = false; pilih(); };
+$('cari').onchange = () => {
+  // Unit yang sama tidak dimuat ulang, supaya foto yang sudah dipilih tidak hilang
+  const k = $('cari').value.split(' - ')[0].trim().toUpperCase();
+  if (unit && [unit[1], unit[2]].some(x => x.toUpperCase() === k)) return;
+  modeEdit = false; pilih();
+};
 $('kondisi').onchange = atur;
 $('simpan').onclick = simpan;
 $('bukaTambah').onclick = () => $('tambah').hidden = !$('tambah').hidden;
@@ -307,7 +329,7 @@ $('list').onclick = e => {
   modeEdit = !!r[5]; $('cari').value = r[1] + ' - ' + r[2]; pilih(); tab('form'); scrollTo(0, 0);
 };
 $('csv').onclick = () => {
-  const head = ['Site','Kode','Nopol','Type','Tahun','Kondisi','Tgl Cek','Plan','Act','Selesai','Status','Temuan','Proses','After'];
+  const head = ['Site','Kode','Nopol','Type','Tahun','Kondisi','Tgl Cek','Plan','Act','Selesai','Status','Temuan','Proses','After','Keterangan'];
   const t = [head, ...shown].map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv' }));
