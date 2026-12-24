@@ -43,6 +43,8 @@ tbody tr.klik{cursor:pointer}
 #login .ikon{font-size:34px;width:68px;height:68px;line-height:68px;border-radius:50%;background:#ffffff33}
 #login .isi{padding:12px 24px 12px}
 #msg{text-align:center}
+.kanan{text-align:right}
+#bukaTambah{width:auto;padding:7px 14px;font-size:13px}
 </style></head><body>
 <h2 id="judul" hidden><span>Pengecekan Kabin Keropos</span><button id="logout" type="button">Logout</button></h2>
 <div id="login">
@@ -53,6 +55,15 @@ tbody tr.klik{cursor:pointer}
 <nav><button data-tab="form">Isi Pengecekan</button><button data-tab="unit">Data Armada</button><button data-tab="dash">Dashboard</button></nav>
 
 <section id="form">
+<div class="kanan"><button id="bukaTambah" type="button">+ Tambah unit baru</button></div>
+<div id="tambah" hidden>
+<label>Site</label><input id="nsite" list="dsite"><datalist id="dsite"></datalist>
+<label>Kode unit</label><input id="nkode">
+<label>Nopol</label><input id="nnopol">
+<label>Type</label><input id="ntype" list="dtype"><datalist id="dtype"></datalist>
+<label>Tahun</label><input id="ntahun" inputmode="numeric" maxlength="4">
+<p><button id="simpanUnit" type="button">Simpan unit</button></p>
+</div>
 <label>Cari unit (kode / nopol)</label><input id="cari" list="units" autocomplete="off"><datalist id="units"></datalist>
 <p id="info"></p>
 <label>Kondisi kabin</label><select id="kondisi"><option value="">Pilih…</option><option>Bagus</option><option>Kropos</option></select>
@@ -148,6 +159,7 @@ function render() {
     $(id).innerHTML = opt(semua, [...new Set(data.map(r => r[i]).filter(Boolean))].sort());
     $(id).value = lama;
   });
+  [['dsite', 0], ['dtype', 3]].forEach(([id, i]) => $(id).innerHTML = [...new Set(data.map(r => r[i]).filter(Boolean))].sort().map(x => `<option value="${esc(x)}"></option>`).join(''));
   dash();
 }
 
@@ -213,6 +225,31 @@ async function kompres(file) {
   return c.toDataURL('image/jpeg', 0.6);
 }
 
+async function tambahUnit() {
+  const d = { aksi: 'tambah', u: user, p: pass };
+  ['site', 'kode', 'nopol', 'type', 'tahun'].forEach(k => d[k] = $('n' + k).value.trim().toUpperCase());
+  const rapat = x => String(x).replace(/\s/g, '').toUpperCase();
+  if (!d.site || !d.kode || !d.nopol || !d.type || !/^(19|20)\d\d$/.test(d.tahun)) return $('msg').textContent = 'Lengkapi semua isian unit. Tahun harus 4 angka.';
+  if (!berkabin([0, 0, 0, d.type])) return $('msg').textContent = 'Container dan Landing Chassis tidak berkabin.';
+  if (data.some(r => rapat(r[1]) === rapat(d.kode) || rapat(r[2]) === rapat(d.nopol))) return $('msg').textContent = 'Kode atau nopol itu sudah ada di daftar.';
+  const btn = $('simpanUnit'); btn.disabled = true; $('msg').textContent = 'Menyimpan unit…';
+  try {
+    let balasan = '';
+    try {
+      const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(d), signal: AbortSignal.timeout(60000) });
+      balasan = (await res.text()).trim().slice(0, 150);
+    } catch (e) {}
+    await load();
+    const r = data.find(x => rapat(x[1]) === rapat(d.kode) && rapat(x[2]) === rapat(d.nopol));
+    if (!r) throw Error(balasan === 'ditolak' ? 'Apps Script terbaru belum di-deploy' : balasan && balasan !== 'ok' ? balasan : 'unit belum masuk ke Sheet');
+    ['site', 'kode', 'nopol', 'type', 'tahun'].forEach(k => $('n' + k).value = '');
+    $('tambah').hidden = true;
+    modeEdit = false; $('cari').value = r[1] + ' - ' + r[2]; pilih();
+    $('msg').textContent = 'Unit ' + r[1] + ' ditambahkan. Lanjutkan isi pengecekan.';
+  } catch (e) { $('msg').textContent = 'Gagal menambah unit (' + e.message + ').'; }
+  btn.disabled = false;
+}
+
 async function simpan() {
   if (!unit || !$('kondisi').value || !$('cek').value) return $('msg').textContent = 'Pilih unit, kondisi, dan tanggal pengecekan.';
   const kropos = $('kondisi').value !== 'Bagus';
@@ -250,9 +287,12 @@ $('masuk').onclick = async () => {
 $('logout').onclick = () => location.reload();
 $('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === 'form' && modeEdit) { modeEdit = false; $('cari').value = ''; pilih(); } tab(b.dataset.tab); });
+atur(); // sembunyikan isian perbaikan sejak halaman dibuka
 $('cari').onchange = () => { modeEdit = false; pilih(); };
 $('kondisi').onchange = atur;
 $('simpan').onclick = simpan;
+$('bukaTambah').onclick = () => $('tambah').hidden = !$('tambah').hidden;
+$('simpanUnit').onclick = tambahUnit;
 ['fsite', 'ftype', 'ftahun', 'fstat'].forEach(id => $(id).onchange = dash);
 $('fcari').oninput = dash;
 $('reset').onclick = () => { ['fcari', 'fsite', 'ftype', 'ftahun', 'fstat'].forEach(id => $(id).value = ''); dash(); };
