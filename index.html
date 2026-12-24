@@ -116,7 +116,7 @@ const F = [...document.querySelectorAll('.foto')].map(galeri => {
   baris.after(nama);
   return { get files() { return aktif.files; }, set value(v) { galeri.value = kamera.value = nama.textContent = v; baris.hidden = true; } };
 });
-let data = [], user = '', pass = '', unit = null, shown = [];
+let data = [], user = '', pass = '', unit = null, shown = [], modeEdit = false;
 
 // Kolom: 0 Site,1 Kode,2 Nopol,3 Type,4 Tahun,5 Kondisi,6 Cek,7 Plan,8 Act,9 Selesai,10 Status,11-13 Foto
 const berkabin = r => !/CONT|LANDING/i.test(r[3]);
@@ -199,7 +199,8 @@ function pilih() {
 }
 function atur() {
   const bagus = $('kondisi').value === 'Bagus';
-  $('perbaikan').hidden = $('fotolain').hidden = bagus;
+  // Isian perbaikan hanya muncul saat unit dibuka lewat tombol Edit di Data Armada
+  $('perbaikan').hidden = $('fotolain').hidden = bagus || !modeEdit;
   $('lfoto').textContent = bagus ? 'Foto kondisi baik' : 'Foto temuan';
 }
 
@@ -223,14 +224,19 @@ async function simpan() {
     const d = { u: user, p: pass, kode: unit[1], kondisi: $('kondisi').value, foto: await Promise.all(F.map((f, i) => i && !kropos ? '' : kompres(f.files[0]))) };
     ['cek', 'plan', 'act', 'done'].forEach(id => d[id] = d.kondisi === 'Bagus' && id !== 'cek' ? '' : $(id).value);
     const lama = unit.slice(11);
-    await fetch(SCRIPT_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(d), signal: AbortSignal.timeout(60000) });
-    // Respons no-cors tidak terbaca, jadi data dibaca ulang untuk memastikan tersimpan
+    let balasan = '';
+    try {
+      const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(d), signal: AbortSignal.timeout(60000) });
+      balasan = (await res.text()).trim().slice(0, 150);
+    } catch (e) {} // balasan tidak terbaca: tetap dipastikan lewat baca ulang
+    // Data dibaca ulang untuk memastikan benar-benar tersimpan
     await load();
     const r = data.find(x => x[1] === d.kode);
     const sama = r && r[5] === d.kondisi && ['cek', 'plan', 'act', 'done'].every((id, i) => r[6 + i] === d[id]) &&
       d.foto.every((f, i) => !f || r[11 + i] !== lama[i]);
-    if (!sama) throw Error('data belum masuk ke Sheet');
-    $('cari').value = ''; pilih();
+    if (!sama) throw Error(balasan === 'ditolak' ? 'ditolak server: pastikan Apps Script terbaru sudah di-deploy sebagai New version'
+      : balasan && balasan !== 'ok' ? balasan : 'data belum masuk ke Sheet');
+    $('cari').value = ''; modeEdit = false; pilih();
     $('msg').textContent = 'Tersimpan: ' + d.kode;
   } catch (e) { $('msg').textContent = 'Gagal menyimpan (' + e.message + '). Isian masih ada, coba lagi.'; }
   btn.disabled = false;
@@ -243,8 +249,8 @@ $('masuk').onclick = async () => {
 };
 $('logout').onclick = () => location.reload();
 $('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
-$('cari').onchange = pilih;
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === 'form' && modeEdit) { modeEdit = false; $('cari').value = ''; pilih(); } tab(b.dataset.tab); });
+$('cari').onchange = () => { modeEdit = false; pilih(); };
 $('kondisi').onchange = atur;
 $('simpan').onclick = simpan;
 ['fsite', 'ftype', 'ftahun', 'fstat'].forEach(id => $(id).onchange = dash);
@@ -255,7 +261,7 @@ $('list').onclick = e => {
   const tr = e.target.closest('tr.klik');
   if (!tr || e.target.closest('a')) return;
   const r = data.find(x => x[1] === tr.dataset.k);
-  $('cari').value = r[1] + ' - ' + r[2]; pilih(); tab('form'); scrollTo(0, 0);
+  modeEdit = !!r[5]; $('cari').value = r[1] + ' - ' + r[2]; pilih(); tab('form'); scrollTo(0, 0);
 };
 $('csv').onclick = () => {
   const head = ['Site','Kode','Nopol','Type','Tahun','Kondisi','Tgl Cek','Plan','Act','Selesai','Status','Temuan','Proses','After'];
