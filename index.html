@@ -129,6 +129,7 @@ const F = [...document.querySelectorAll('.foto')].map(galeri => {
       daftar = daftar.concat([...inp.files]);
       if (daftar.length > 5) $('msg').textContent = 'Maksimal 5 foto per bagian.';
       daftar = daftar.slice(0, 5);
+      daftar.forEach(f => siapkan(f).catch(() => {})); // diperkecil sejak dipilih
       inp.value = '';
       baris.hidden = true;
       tampil();
@@ -236,13 +237,19 @@ function atur() {
   $('lfoto').textContent = bagus ? 'Foto kondisi baik' : 'Foto temuan';
 }
 
+const siap = new WeakMap();
+function siapkan(f) {
+  if (!siap.has(f)) siap.set(f, kompres(f));
+  return siap.get(f);
+}
+
 async function kompres(file) {
   if (!file) return '';
-  const img = await createImageBitmap(file), s = Math.min(1, 1000 / Math.max(img.width, img.height));
+  const img = await createImageBitmap(file), s = Math.min(1, 800 / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = img.width * s; c.height = img.height * s;
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.6);
+  return c.toDataURL('image/jpeg', 0.55);
 }
 
 async function tambahUnit() {
@@ -278,7 +285,7 @@ async function simpan() {
   if (kropos && $('done').value && !F[2].files[0] && !unit[13]) return $('msg').textContent = 'Foto after wajib jika tanggal selesai diisi.';
   const btn = $('simpan'); btn.disabled = true; $('msg').textContent = 'Menyimpan…';
   try {
-    const d = { u: user, p: pass, ket: $('ket').value.trim().replace(/^[=+\-@\s]+/, ''), kode: unit[1], kondisi: $('kondisi').value, foto: await Promise.all(F.map((f, i) => i && !kropos ? [] : Promise.all(f.files.map(kompres)))) };
+    const d = { u: user, p: pass, ket: $('ket').value.trim().replace(/^[=+\-@\s]+/, ''), kode: unit[1], kondisi: $('kondisi').value, foto: await Promise.all(F.map((f, i) => i && !kropos ? [] : Promise.all(f.files.map(siapkan)))) };
     ['cek', 'plan', 'act', 'done'].forEach(id => d[id] = d.kondisi === 'Bagus' && id !== 'cek' ? '' : $(id).value);
     const lama = unit.slice(11);
     let balasan = '';
@@ -286,7 +293,19 @@ async function simpan() {
       const res = await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(d), signal: AbortSignal.timeout(180000) });
       balasan = (await res.text()).trim().slice(0, 150);
     } catch (e) {} // balasan tidak terbaca: tetap dipastikan lewat baca ulang
-    // Data dibaca ulang untuk memastikan benar-benar tersimpan
+    if (balasan === 'ok') {
+      // Server sudah memastikan tersimpan: tampilkan langsung, baca ulang di belakang layar
+      const status = d.kondisi === 'Bagus' ? '' : d.done ? 'Selesai' : d.act ? 'Proses' : d.plan ? 'Plan' : '';
+      unit.splice(5, 6, d.kondisi, d.cek, d.plan, d.act, d.done, status);
+      unit[14] = d.ket;
+      render();
+      $('cari').value = ''; modeEdit = false; pilih();
+      $('msg').textContent = 'Tersimpan: ' + d.kode;
+      btn.disabled = false;
+      load().catch(() => {});
+      return;
+    }
+    // Balasan tidak jelas: data dibaca ulang untuk memastikan benar-benar tersimpan
     await load();
     const r = data.find(x => x[1] === d.kode);
     const sama = r && (r[14] || '') === d.ket && r[5] === d.kondisi && ['cek', 'plan', 'act', 'done'].every((id, i) => r[6 + i] === d[id]) &&
