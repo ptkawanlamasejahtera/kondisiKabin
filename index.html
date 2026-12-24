@@ -6,7 +6,7 @@
 :root{color-scheme:light dark;--bg:#eef3fb;--kartu:#fff;--teks:#172033;--garis:#d5deee;--biru:#2563eb}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1626;--kartu:#19233a;--teks:#e8edf7;--garis:#31405f}}
 *{box-sizing:border-box}
-body{font-family:system-ui,sans-serif;margin:0 auto;max-width:1100px;padding:12px;background:var(--bg);color:var(--teks)}
+body{font-family:system-ui,sans-serif;margin:0 auto;max-width:1500px;padding:12px;background:var(--bg);color:var(--teks)}
 h2{margin:0 0 12px;padding:18px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#1e3a8a,#2563eb 55%,#06b6d4)}
 input,select,button{font:inherit;padding:11px;border:1px solid var(--garis);border-radius:10px;width:100%;background:var(--kartu);color:var(--teks)}
 button{cursor:pointer;background:var(--biru);color:#fff;border:0;font-weight:600}
@@ -45,6 +45,9 @@ tbody tr.klik{cursor:pointer}
 #msg{text-align:center}
 .kanan{text-align:right}
 #bukaTambah{width:auto;padding:7px 14px;font-size:13px}
+#list table{font-size:13px}
+#list td,#list th{padding:7px 8px}
+#list td button{padding:7px 12px}
 </style></head><body>
 <h2 id="judul" hidden><span>Pengecekan Kabin Keropos</span><button id="logout" type="button">Logout</button></h2>
 <div id="login">
@@ -184,8 +187,8 @@ function dash() {
     .sort((a, b) => rank(a) - rank(b) || (a[4] || 9999) - (b[4] || 9999));
   const link = (u, t) => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank">${t}</a> ` : '';
   $('jumlah').textContent = 'Menampilkan ' + shown.length + ' unit';
-  $('list').innerHTML = '<table><thead><tr><th>Kode</th><th>Nopol</th><th>Site</th><th>Type</th><th>Tahun</th><th>Kondisi</th><th>Status</th><th>Plan</th><th>Foto</th><th></th></tr></thead><tbody>' +
-    shown.map(r => `<tr class="klik" data-k="${esc(r[1])}"><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${tag(r[5] || '-')}</td><td>${tag(stat(r))}</td><td>${esc(r[7] || '-')}</td><td>${link(r[11], r[5] === 'Bagus' ? 'Foto' : 'T')}${link(r[12], 'P')}${link(r[13], 'A')}</td><td><button>${r[5] ? 'Edit' : 'Isi'}</button></td></tr>`).join('') + '</tbody></table>';
+  $('list').innerHTML = '<table><thead><tr><th>Aksi</th><th>Kode</th><th>Nopol</th><th>Site</th><th>Type</th><th>Tahun</th><th>Kondisi</th><th>Status</th><th>Plan</th><th>Act</th><th>Selesai</th><th>Foto Temuan</th><th>Foto Proses</th><th>Foto After</th></tr></thead><tbody>' +
+    shown.map(r => `<tr class="klik" data-k="${esc(r[1])}"><td><button>${r[5] ? 'Edit' : 'Isi'}</button></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${tag(r[5] || '-')}</td><td>${tag(stat(r))}</td><td>${esc(r[7] || '-')}</td><td>${esc(r[8] || '-')}</td><td>${esc(r[9] || '-')}</td><td>${link(r[11], 'Lihat') || '-'}</td><td>${link(r[12], 'Lihat') || '-'}</td><td>${link(r[13], 'Lihat') || '-'}</td></tr>`).join('') + '</tbody></table>';
 }
 
 function tab(t) {
