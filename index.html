@@ -28,7 +28,7 @@ th{background:#1e3a8a;color:#fff}
 td a{color:var(--biru)}
 tbody tr.klik{cursor:pointer}
 .tag{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;color:#fff;background:#475569}
-.Bagus,.Selesai{background:#15803d}.Kropos{background:#b91c1c}.Plan{background:#6d28d9}.Proses{background:#0e7490}
+.Bagus,.Selesai{background:#15803d}.Kropos{background:#b91c1c}.plan{background:#c2410c}.Plan{background:#6d28d9}.Proses{background:#0e7490}
 [hidden]{display:none!important}
 #judul{display:flex;justify-content:space-between;align-items:center;gap:8px}
 #logout{width:auto;padding:8px 16px;font-size:14px;background:#fff;color:#1e3a8a}
@@ -189,7 +189,7 @@ function dash() {
   const K = [['Unit berkabin', r => 1], ['Sudah dicek', r => r[5]], ['Belum dicek', r => !r[5]], ['Bagus', r => r[5] === 'Bagus'],
     ['Kropos', r => r[5] === 'Kropos'],
     ['Belum plan', r => stat(r) === 'Belum plan'], ['Plan', r => stat(r) === 'Plan'], ['Proses', r => stat(r) === 'Proses'], ['Selesai', r => stat(r) === 'Selesai']];
-  const warna = ['#1d4ed8', '#1d4ed8', '#475569', '#15803d', '#b91c1c', '#475569', '#6d28d9', '#0e7490', '#15803d'];
+  const warna = ['#1d4ed8', '#1d4ed8', '#475569', '#15803d', '#b91c1c', '#c2410c', '#6d28d9', '#0e7490', '#15803d'];
   $('kpi').innerHTML = [['Pengecekan Unit', 0, 5], ['Proses Perbaikan (unit kropos)', 5, 9]].map(([judul, a, b]) =>
     `<div class="kelompok"><h3>${judul}</h3><div class="cards">` +
     K.slice(a, b).map(([l, f], i) => `<div class="card" style="background:${warna[a + i]}">${l}<b>${n(base, f)}</b></div>`).join('') +
