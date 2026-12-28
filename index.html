@@ -46,6 +46,12 @@ tbody tr.klik{cursor:pointer}
 #list td.ket{white-space:normal;min-width:200px}
 .kelompok{background:var(--kartu);border:1px solid var(--garis);border-radius:16px;padding:12px;margin-bottom:12px}
 .kelompok h3{margin:0 0 10px;font-size:16px}
+#lihat{position:fixed;inset:0;z-index:20;background:#000c;display:flex;align-items:center;justify-content:center;padding:12px}
+#lihat .kotak{background:var(--kartu);border-radius:14px;padding:12px;width:min(720px,100%);text-align:center}
+#lgambar{max-width:100%;max-height:70vh;border-radius:8px}
+a.aksi{flex:1;padding:11px;border-radius:10px;background:#15803d;color:#fff;text-decoration:none;font-weight:600}
+#lihat .row{margin:10px 0 0}
+#ltutup{flex:1;width:auto}
 </style></head><body>
 <h2 id="judul" hidden><span>Pengecekan Kabin Keropos</span><button id="logout" type="button">Logout</button></h2>
 <div id="login">
@@ -95,6 +101,10 @@ tbody tr.klik{cursor:pointer}
 <div class="scroll" id="list"></div>
 </section>
 </main>
+<div id="lihat" hidden>
+<div class="kotak"><p id="lstatus"></p><img id="lgambar" alt="Foto unit">
+<div class="row"><a id="lunduh" class="aksi">⬇ Download</a><button id="ltutup" type="button">Tutup</button></div></div>
+</div>
 <script>
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwBphcnBNNHUqWQggSWuzrc1jO-FSsjHiLqe-qGZ6qtHeZOaga1BDkdj5PaTipENYDr/exec';
 const $ = id => document.getElementById(id);
@@ -143,7 +153,7 @@ const F = [...document.querySelectorAll('.foto')].map(galeri => {
 
 // Satu sel bisa berisi beberapa link foto, satu per baris
 const linkFoto = u => String(u || '').split('\n').filter(x => /^https:\/\//.test(x))
-  .map((x, i) => `<a href="${esc(x)}" target="_blank">Foto ${i + 1}</a>`).join(' · ');
+  .map((x, i) => `<a href="${esc(x)}" target="_blank" data-foto="${esc((x.match(/\/d\/([\w-]+)|[?&]id=([\w-]+)/) || []).slice(1).join(''))}">Foto ${i + 1}</a>`).join(' · ');
 let data = [], user = '', pass = '', unit = null, shown = [], modeEdit = false;
 
 // Kolom: 0 Site,1 Kode,2 Nopol,3 Type,4 Tahun,5 Kondisi,6 Cek,7 Plan,8 Act,9 Selesai,10 Status,11-13 Foto
@@ -251,6 +261,32 @@ async function kompres(file) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.55);
 }
+
+let fotoDibuka = 0;
+function bukaFoto(a) {
+  const no = ++fotoDibuka, cb = 'cbf' + no, s = document.createElement('script');
+  $('lihat').hidden = false; $('lgambar').hidden = $('lunduh').hidden = true;
+  $('lstatus').textContent = 'Memuat foto…';
+  const gagal = () => $('lstatus').innerHTML = `Foto tidak bisa dimuat. <a href="${esc(a.href)}" target="_blank">Buka di Drive</a>`;
+  const t = setTimeout(gagal, 30000);
+  window[cb] = r => {
+    clearTimeout(t); s.remove(); delete window[cb];
+    if (no !== fotoDibuka) return;
+    if (!r.data) return gagal();
+    $('lgambar').src = $('lunduh').href = r.data;
+    $('lunduh').download = r.nama;
+    $('lgambar').hidden = $('lunduh').hidden = false;
+    $('lstatus').textContent = r.nama;
+  };
+  s.onerror = () => { clearTimeout(t); gagal(); };
+  s.src = SCRIPT_URL + '?callback=' + cb + '&u=' + encodeURIComponent(user) + '&p=' + encodeURIComponent(pass) + '&foto=' + encodeURIComponent(a.dataset.foto);
+  document.body.appendChild(s);
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-foto]');
+  if (a && a.dataset.foto) { e.preventDefault(); bukaFoto(a); }
+});
+$('ltutup').onclick = () => { fotoDibuka++; $('lihat').hidden = true; };
 
 async function tambahUnit() {
   const d = { aksi: 'tambah', u: user, p: pass };
