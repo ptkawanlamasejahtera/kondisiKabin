@@ -12,6 +12,7 @@ input,select,button,textarea{font:inherit;padding:11px;border:1px solid var(--ga
 button{cursor:pointer;background:var(--biru);color:#fff;border:0;font-weight:600}
 nav button[aria-pressed=false]{background:var(--kartu);color:var(--teks)}
 #simpan{background:#15803d}
+button.batal{background:#64748b}
 button.pilih{background:var(--kartu);color:var(--teks);border:1px solid var(--garis);text-align:left;margin-bottom:6px}
 .filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:10px}
 label.tombol{flex:1;margin:0;padding:11px;text-align:center;border:1px solid var(--biru);border-radius:10px;cursor:pointer}
@@ -69,7 +70,7 @@ a.aksi{flex:1;padding:11px;border-radius:10px;background:#15803d;color:#fff;text
 <label>Nopol</label><input id="nnopol">
 <label>Type</label><input id="ntype" list="dtype"><datalist id="dtype"></datalist>
 <label>Tahun</label><input id="ntahun" inputmode="numeric" maxlength="4">
-<p><button id="simpanUnit" type="button">Simpan unit</button></p>
+<div class="row"><button id="simpanUnit" type="button">Simpan unit</button><button id="batalUnit" type="button" class="batal">Batal</button></div>
 </div>
 <label>Cari unit (kode / nopol)</label><input id="cari" list="units" autocomplete="off"><datalist id="units"></datalist>
 <p id="info"></p>
@@ -85,7 +86,7 @@ a.aksi{flex:1;padding:11px;border-radius:10px;background:#15803d;color:#fff;text
 <label>Foto after</label><div class="lama"></div><input class="foto" type="file" accept="image/*">
 </div>
 <label>Keterangan</label><textarea id="ket" rows="3" maxlength="300" placeholder="Misal: lokasi kropos di pintu kanan"></textarea>
-<p><button id="simpan">Simpan</button></p>
+<div class="row"><button id="simpan">Simpan</button><button id="batal" type="button" class="batal">Batal</button></div>
 </section>
 
 <div id="saring" hidden><div class="filter"><input id="fcari" type="search" placeholder="Cari kode / nopol"><select id="fsite"></select><select id="ftype"></select><select id="ftahun"></select><select id="fstat"></select><button id="reset">Reset filter</button></div></div>
@@ -236,6 +237,7 @@ function pilih() {
   document.querySelectorAll('.lama').forEach((el, i) => {
     const u = unit ? unit[11 + i] : '';
     el.innerHTML = linkFoto(u) ? `✓ Tersimpan: ${linkFoto(u)}. Foto baru akan ditambahkan.` : '';
+    if (modeEdit) [...el.querySelectorAll('a[data-foto]')].slice(0, 3).forEach(a => a.dataset.foto && ambilFoto(a.dataset.foto).catch(() => {}));
   });
   $('simpan').textContent = unit && unit[5] ? 'Simpan perubahan' : 'Simpan';
   atur();
@@ -262,25 +264,42 @@ async function kompres(file) {
   return c.toDataURL('image/jpeg', 0.55);
 }
 
-let fotoDibuka = 0;
+// Foto yang sudah diambil disimpan selama halaman terbuka
+const simpananFoto = new Map();
+let fotoDibuka = 0, noFoto = 0;
+function ambilFoto(id) {
+  if (!simpananFoto.has(id)) simpananFoto.set(id, new Promise((ok, tolak) => {
+    const cb = 'cbf' + (++noFoto), s = document.createElement('script');
+    const selesai = r => {
+      clearTimeout(t); s.remove(); window[cb] = () => {};
+      if (r && r.data) return ok(r);
+      simpananFoto.delete(id); tolak(Error('gagal'));
+    };
+    const t = setTimeout(selesai, 60000);
+    window[cb] = selesai; s.onerror = () => selesai();
+    s.src = SCRIPT_URL + '?callback=' + cb + '&u=' + encodeURIComponent(user) + '&p=' + encodeURIComponent(pass) + '&foto=' + encodeURIComponent(id);
+    document.body.appendChild(s);
+  }));
+  return simpananFoto.get(id);
+}
 function bukaFoto(a) {
-  const no = ++fotoDibuka, cb = 'cbf' + no, s = document.createElement('script');
-  $('lihat').hidden = false; $('lgambar').hidden = $('lunduh').hidden = true;
-  $('lstatus').textContent = 'Memuat foto…';
-  const gagal = () => $('lstatus').innerHTML = `Foto tidak bisa dimuat. <a href="${esc(a.href)}" target="_blank">Buka di Drive</a>`;
-  const t = setTimeout(gagal, 30000);
-  window[cb] = r => {
-    clearTimeout(t); s.remove(); delete window[cb];
+  const no = ++fotoDibuka, img = $('lgambar'), drive = ` <a href="${esc(a.href)}" target="_blank">Buka di Drive</a>`;
+  let penuh = false;
+  $('lihat').hidden = false; img.hidden = $('lunduh').hidden = true;
+  $('lstatus').innerHTML = 'Memuat foto…' + drive;
+  // Pratinjau cepat dari Drive (tampil jika akun Google di perangkat ini punya akses)
+  img.onload = () => { if (no === fotoDibuka) img.hidden = false; };
+  img.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(a.dataset.foto) + '&sz=w1000';
+  ambilFoto(a.dataset.foto).then(r => {
     if (no !== fotoDibuka) return;
-    if (!r.data) return gagal();
-    $('lgambar').src = $('lunduh').href = r.data;
+    penuh = true;
+    img.src = $('lunduh').href = r.data;
     $('lunduh').download = r.nama;
-    $('lgambar').hidden = $('lunduh').hidden = false;
+    $('lunduh').hidden = false;
     $('lstatus').textContent = r.nama;
-  };
-  s.onerror = () => { clearTimeout(t); gagal(); };
-  s.src = SCRIPT_URL + '?callback=' + cb + '&u=' + encodeURIComponent(user) + '&p=' + encodeURIComponent(pass) + '&foto=' + encodeURIComponent(a.dataset.foto);
-  document.body.appendChild(s);
+  }).catch(() => {
+    if (no === fotoDibuka && !penuh) $('lstatus').innerHTML = 'Foto tidak bisa diunduh dari aplikasi.' + drive;
+  });
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[data-foto]');
@@ -361,7 +380,20 @@ $('masuk').onclick = async () => {
 };
 $('logout').onclick = () => location.reload();
 $('pass').onkeydown = e => { if (e.key === 'Enter') $('masuk').click(); };
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === 'form' && modeEdit) { modeEdit = false; $('cari').value = ''; pilih(); } tab(b.dataset.tab); });
+let dariArmada = false;
+function tutupUnit() {
+  ['site', 'kode', 'nopol', 'type', 'tahun'].forEach(k => $('n' + k).value = '');
+  $('tambah').hidden = true;
+}
+$('batalUnit').onclick = () => { tutupUnit(); $('msg').textContent = ''; };
+$('batal').onclick = () => {
+  if ($('simpan').disabled) return; // sedang menyimpan
+  tutupUnit();
+  modeEdit = false; $('cari').value = ''; pilih(); $('msg').textContent = '';
+  if (dariArmada) { dariArmada = false; tab('unit'); }
+  scrollTo(0, 0);
+};
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { dariArmada = false; if (b.dataset.tab === 'form' && modeEdit) { modeEdit = false; $('cari').value = ''; pilih(); } tab(b.dataset.tab); });
 atur(); // sembunyikan isian perbaikan sejak halaman dibuka
 $('cari').onchange = () => {
   // Unit yang sama tidak dimuat ulang, supaya foto yang sudah dipilih tidak hilang
@@ -381,7 +413,7 @@ $('list').onclick = e => {
   const tr = e.target.closest('tr.klik');
   if (!tr || e.target.closest('a')) return;
   const r = data.find(x => x[1] === tr.dataset.k);
-  modeEdit = !!r[5]; $('cari').value = r[1] + ' - ' + r[2]; pilih(); tab('form'); scrollTo(0, 0);
+  dariArmada = true; modeEdit = !!r[5]; $('cari').value = r[1] + ' - ' + r[2]; pilih(); tab('form'); scrollTo(0, 0);
 };
 $('csv').onclick = () => {
   const head = ['Site','Kode','Nopol','Type','Tahun','Kondisi','Tgl Cek','Plan','Act','Selesai','Status','Temuan','Proses','After','Keterangan'];
@@ -391,4 +423,4 @@ $('csv').onclick = () => {
   a.download = 'kabin-keropos.csv'; a.click();
 };
 </script>
-</body></html>
+</body></html> 
